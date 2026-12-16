@@ -12,10 +12,10 @@ const checkGamba = (message) => {
     // Ignore messages sent by bots to avoid infinite loops
     if (message.author.bot) return;
 
-    const keywords = ["gamble", "bet", "slot", "casino"];
+    // Match whole words (plus common endings) so "better" or "alphabet" don't trigger it
+    const gambaRegex = /\b(gambl(e|es|ed|er|ers|ing)|bet(s|ting|ted)?|slots?|casinos?)\b/i;
 
-    // Check if any keyword appears anywhere in the message (case-insensitive)
-    if (keywords.some((word) => message.content.toLowerCase().includes(word))) {
+    if (gambaRegex.test(message.content)) {
         // Embed shown as the main message body
         const embed = new EmbedBuilder()
             .setTitle("Gambling Help Resources")
@@ -38,18 +38,18 @@ const checkGamba = (message) => {
                 .setStyle(ButtonStyle.Link)
         );
 
-        message.reply({ embeds: [embed], components: [row] });
+        return message.reply({ embeds: [embed], components: [row] });
     }
 };
 
 // Reacts to any message containing a Spotify link so others can rate the song
-const checkSpotify = (message) => {
+const checkSpotify = async (message) => {
     // Ignore messages sent by bots
     if (message.author.bot) return;
 
     if (message.content.includes(`open.spotify.com`)) {
-        message.react(`🔥`); // fire = banger
-        message.react(`👎`); // thumbs down = skip
+        await message.react(`🔥`); // fire = banger
+        await message.react(`👎`); // thumbs down = skip
     }
 };
 
@@ -179,12 +179,18 @@ const checkInstagram = async (message) => {
     message.channel.send({ embeds: [embed], components: [row] });
 };
 
-// Fired on every message — runs all checks in order
+// Fired on every message, runs all checks in order.
+// Each check is wrapped so one failure (e.g. a blocked Instagram scrape) is logged
+// instead of crashing the handler or skipping the other checks.
 module.exports = {
     name: "messageCreate",
-    async execute(interaction, client) {
-        await checkGamba(interaction);
-        await checkSpotify(interaction);
-        await checkInstagram(interaction);
+    async execute(message, client) {
+        for (const check of [checkGamba, checkSpotify, checkInstagram]) {
+            try {
+                await check(message);
+            } catch (error) {
+                console.error(`[messageCreate] ${check.name} failed:`, error.message ?? error);
+            }
+        }
     },
 };
